@@ -84,8 +84,11 @@ def process_month(filepath: str, store_df: pd.DataFrame) -> dict:
     df = df.merge(store_df, on='倉庫名稱', how='left')
     df['販售支線'] = df['販售支線'].fillna('其他')
     df['門市型態'] = df['門市型態'].fillna('街邊店')
+        # 店名沒有 OUTLET 字樣、但實際是 OUTLET 的店櫃（有新增再加進來）
+    OUTLET_EXTRA = {'一中CHIC.A店'}   # AT15
     df['通路類型'] = df['倉庫名稱'].apply(
-        lambda x: 'OUTLET' if 'OUTLET' in str(x) else '正價'
+        lambda x: 'OUTLET' if ('OUTLET' in str(x) or str(x).strip() in OUTLET_EXTRA) else '正價'
+    )
     )
 
     # 行促類型調整：空白有折扣 → 會員行促

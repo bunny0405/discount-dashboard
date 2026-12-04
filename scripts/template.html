@@ -217,7 +217,7 @@ footer{text-align:center;font-size:11px;color:var(--faint);margin-top:48px;paddi
     <h1>折扣率分析儀表板</h1>
     <div class="sub">新地國際 · 實體門市 · 主指標：正價門市 × 非員購（00–03）</div>
   </div>
-  <div class="meta">模擬版 · 資料：2026年4月<br>最後更新：{{UPDATED}}</div>
+  <div class="meta"><span id="metaData">資料：—</span><br>最後更新：{{UPDATED}}</div>
 </header>
 
 <div class="switcher">
@@ -500,7 +500,7 @@ footer{text-align:center;font-size:11px;color:var(--faint);margin-top:48px;paddi
   </section>
 </div>
 
-<footer>新地國際 折扣率分析儀表板 · 模擬版 · 正式版接 GitHub Actions 每月5號自動更新</footer>
+<footer>新地國際 折扣率分析儀表板 · 每月5號自動更新</footer>
 </div>
 
 <script>
@@ -601,6 +601,8 @@ function statusTag(s){
 }
 
 let activeMth=Object.keys(DATA).sort().pop()||'2026-04', activeMember='03';
+(function(){const ks=Object.keys(DATA).sort();const el=document.getElementById('metaData');
+if(el&&ks.length){const l=ks[ks.length-1].split('-');el.textContent='資料：'+l[0]+'年'+Number(l[1])+'月（共 '+ks.length+' 個月）';}})();
 
 function render(mk){
   const d=DATA[mk];

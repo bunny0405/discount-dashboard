@@ -59,13 +59,14 @@ def load_sched(year: int, month: int):
     ][['起訖日期','活動類型','活動內容','適用門市/通路']].copy()
     df = df.fillna('')
     df = df.rename(columns={'適用門市/通路':'適用門市'})
-    # 去重（排程有時會有重複列）
     df = df.drop_duplicates(subset=['起訖日期','活動內容'])
-    # 起訖日期可能是 datetime 格式，統一轉字串
     df['起訖日期'] = df['起訖日期'].apply(
         lambda x: x.strftime('%m/%d') if hasattr(x, 'strftime') else str(x)
     )
     return df.to_dict('records')
+
+# 店名沒有 OUTLET 字樣、但實際是 OUTLET 的店櫃（有新增再加進來）
+OUTLET_EXTRA = {'一中CHIC.A店'}   # AT15
 
 # ── 處理單一月份銷售資料 ─────────────────────────────
 def process_month(filepath: str, store_df: pd.DataFrame) -> dict:
@@ -84,11 +85,8 @@ def process_month(filepath: str, store_df: pd.DataFrame) -> dict:
     df = df.merge(store_df, on='倉庫名稱', how='left')
     df['販售支線'] = df['販售支線'].fillna('其他')
     df['門市型態'] = df['門市型態'].fillna('街邊店')
-        # 店名沒有 OUTLET 字樣、但實際是 OUTLET 的店櫃（有新增再加進來）
-    OUTLET_EXTRA = {'一中CHIC.A店'}   # AT15
     df['通路類型'] = df['倉庫名稱'].apply(
         lambda x: 'OUTLET' if ('OUTLET' in str(x) or str(x).strip() in OUTLET_EXTRA) else '正價'
-    )
     )
 
     # 行促類型調整：空白有折扣 → 會員行促
@@ -449,11 +447,8 @@ def generate_recs(all_data: dict) -> dict:
 
 # ── 掃描 data/ 資料夾 ────────────────────────────────
 def scan_files():
-    pattern = os.path.join(DATA_DIR, '銷售_????_?月.xlsx')
-    files = glob.glob(pattern)
-    # 也抓兩位數月份：銷售_2026_10月.xlsx
-    pattern2 = os.path.join(DATA_DIR, '銷售_????_??月.xlsx')
-    files += glob.glob(pattern2)
+    files = glob.glob(os.path.join(DATA_DIR, '銷售_????_?月.xlsx'))
+    files += glob.glob(os.path.join(DATA_DIR, '銷售_????_??月.xlsx'))
     results = []
     for f in sorted(set(files)):
         m = re.search(r'銷售_(\d{4})_(\d{1,2})月\.xlsx', os.path.basename(f))
@@ -462,7 +457,7 @@ def scan_files():
     results.sort()
     return results
 
-# ── 讀 HTML 模板（v9 的前後兩段）────────────────────
+# ── 讀 HTML 模板 ─────────────────────────────────────
 def load_template():
     tmpl_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
     return open(tmpl_path, encoding='utf-8').read()
@@ -474,7 +469,6 @@ def main():
     if not files:
         print("❌ 找不到銷售資料，請確認 data/ 資料夾內有 銷售_YYYY_M月.xlsx 檔案")
         return
-
     print(f"✅ 找到 {len(files)} 個月份：{[f'{y}-{m:02d}' for y,m,_ in files]}")
 
     print("📋 讀取門市基本資料...")
@@ -491,7 +485,6 @@ def main():
         except Exception as e:
             print(f"⚠️  {key} 處理失敗：{e}")
 
-    # 計算趨勢建議
     print("💡 產生自動建議...")
     recs_by_month = generate_recs(all_data)
     for key in all_data:
@@ -499,13 +492,8 @@ def main():
 
     print("📝 產出 index.html...")
     template = load_template()
-
-    # 把 DATA = {} 注入 template
     data_json = json.dumps(all_data, ensure_ascii=False, indent=None)
-    today = date.today().strftime('%Y-%m-%d')
-    html = template.replace('{{DATA}}', data_json)
-    html = html.replace('{{UPDATED}}', today)
-
+    html = template.replace('{{DATA}}', data_json).replace('{{UPDATED}}', date.today().strftime('%Y-%m-%d'))
     open(OUTPUT_FILE, 'w', encoding='utf-8').write(html)
     print(f"✅ 完成！輸出至 {OUTPUT_FILE}")
     print(f"   月份：{list(all_data.keys())}")

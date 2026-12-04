@@ -227,7 +227,6 @@ footer{text-align:center;font-size:11px;color:var(--faint);margin-top:48px;paddi
   <div style="margin-left:12px;border-left:1px solid var(--border);padding-left:12px">
     <button class="mbtn" id="overview-btn" onclick="showOverview()">總覽</button>
   </div>
-  <span style="font-size:11px;color:var(--faint)">正式版：資料夾有幾個月自動出現幾個按鈕</span>
 </div>
 
 <div id="main-section">
@@ -277,10 +276,7 @@ footer{text-align:center;font-size:11px;color:var(--faint);margin-top:48px;paddi
     <div class="card">
       <div class="card-t">各類型佔總折扣金額比</div>
       <div id="disc-type-bars"></div>
-      <div class="alert" style="margin-top:14px">
-        <strong>任選折(複數) 佔 50.2%</strong>，是最大單一折扣來源。<br>
-        紅利折抵 25.1% 在 SVIP 族群集中，詳見會員等級分析。
-      </div>
+      <div class="alert" style="margin-top:14px" id="type-alert"></div>
     </div>
     <div class="card">
       <div class="card-t">品別折扣率</div>
@@ -289,9 +285,7 @@ footer{text-align:center;font-size:11px;color:var(--faint);margin-top:48px;paddi
         <thead><tr><th>品別</th><th class="r">售價</th><th class="r">折扣率</th><th></th></tr></thead>
         <tbody id="prodtype-tbody"></tbody>
       </table>
-      <div class="alert danger" style="margin-top:12px">
-        出清品、特惠品已從主指標排除，<br>以<strong>正品 11.3%</strong> 作為折扣率管控基準。
-      </div>
+      <div class="alert danger" style="margin-top:12px" id="prod-alert"></div>
     </div>
   </div>
 </section>
@@ -313,16 +307,8 @@ footer{text-align:center;font-size:11px;color:var(--faint);margin-top:48px;paddi
       </div>
       <div class="card">
         <div class="card-t">SVIP 折扣結構說明</div>
-        <div style="font-size:13px;color:#555;line-height:1.9">
-          SVIP 折扣率 <strong style="color:var(--red)">18.7%</strong>，比一般會員高 <strong>8.9pp</strong><br>
-          · 任選折(複數) 6.4%（各等級相近）<br>
-          · <span style="color:var(--red);font-weight:700">紅利折抵 8.7%</span>（VIP 僅 3.8%）<br>
-          · 區間折(單件) 1.1%（低於其他等級）
-        </div>
-        <div class="alert danger" style="margin-top:12px">
-          <strong>建議：</strong>設定每筆紅利折抵上限（如訂單 10%），<br>
-          可直接壓縮 SVIP 折扣率約 3–4pp。
-        </div>
+        <div style="font-size:13px;color:#555;line-height:1.9" id="svip-note"></div>
+        <div class="alert danger" style="margin-top:12px" id="svip-alert"></div>
       </div>
     </div>
   </div>
@@ -619,13 +605,44 @@ function render(mk){
   document.getElementById('k-rev-all').textContent='實收 '+fmtM(d.kpi.rev_all);
 
   // disc type bars
-  const dtMax=d.discTypes[0].pct;
+  const dtMax=(d.discTypes[0]||{pct:1}).pct||1;
   document.getElementById('disc-type-bars').innerHTML=d.discTypes.map((t,i)=>`
     <div class="bar-row">
       <span class="bar-l">${t.name}</span>
       <div class="bar-t"><div class="bar-f" style="width:${t.pct/dtMax*100}%;background:${COLORS[i]}"></div></div>
       <span class="bar-v">${pct(t.pct)}</span>
     </div>`).join('');
+
+  // 折扣類型提示（依當月資料自動產生）
+  const top1=d.discTypes[0], bonus=d.discTypes.find(t=>t.name==='紅利折抵');
+  document.getElementById('type-alert').innerHTML=top1
+    ?`<strong>${top1.name} 佔 ${pct(top1.pct)}</strong>，是最大單一折扣來源。`
+      +(bonus&&bonus!==top1?`<br>紅利折抵佔 ${pct(bonus.pct)}，集中情形詳見會員等級分析。`:'')
+    :'本月無折扣資料';
+  const normalP=d.prodType.find(p=>p.品別==='正品');
+  document.getElementById('prod-alert').innerHTML='出清品、特惠品已從主指標排除'
+    +(normalP?`，<br>以<strong>正品 ${pct(normalP.disc_rate)}</strong> 作為折扣率管控基準。`:'。');
+
+  // SVIP 折扣結構（依當月資料自動產生）
+  const sv=d.members.find(m=>m.code==='03'), gm=d.members.find(m=>m.code==='01'), vp=d.members.find(m=>m.code==='02');
+  const svEl=document.getElementById('svip-note'), svAl=document.getElementById('svip-alert');
+  if(sv){
+    const diff=gm?Math.round((sv.disc_rate-gm.disc_rate)*10)/10:null;
+    const bk=sv.breakdown||{};
+    const items=Object.entries(bk).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>{
+      const hot=(k==='紅利折抵'&&v>8);
+      const vpv=(k==='紅利折抵'&&vp&&vp.breakdown&&vp.breakdown[k]!=null)?`（VIP ${pct(vp.breakdown[k])}）`:'';
+      return `· <span${hot?' style="color:var(--red);font-weight:700"':''}>${k} ${pct(v)}</span>${vpv}`;
+    });
+    svEl.innerHTML=`SVIP 折扣率 <strong style="color:${sv.disc_rate>=sv.threshold?'var(--red)':'var(--green)'}">${pct(sv.disc_rate)}</strong>`
+      +(diff!==null?`，比一般會員${diff>=0?'高':'低'} <strong>${Math.abs(diff).toFixed(1)}pp</strong>`:'')
+      +'<br>'+items.join('<br>');
+    const bn=bk['紅利折抵']||0;
+    svAl.style.display='';
+    svAl.innerHTML=bn>8
+      ?`<strong>建議：</strong>SVIP 紅利折抵偏高（${pct(bn)}），建議設定每筆紅利折抵上限（如訂單 10%）。`
+      :`<strong>觀察：</strong>SVIP 紅利折抵 ${pct(bn)}，未超過 8% 提醒線，持續追蹤。`;
+  } else { svEl.textContent='本月無 SVIP 資料'; svAl.style.display='none'; }
 
   // prodtype legend
   document.getElementById('prodtype-legend').innerHTML=`
@@ -680,7 +697,7 @@ function render(mk){
     <div class="legend-item" style="margin-left:12px">🟢 &lt;10%</div>`;
 
   // promo type table
-  const ptMax=Math.max(...d.promoType.map(p=>p.pct));
+  const ptMax=Math.max(1,...d.promoType.map(p=>p.pct));
   document.getElementById('promotype-tbody').innerHTML=d.promoType.map((p,i)=>`
     <tr>
       <td class="bold">${p.name}</td>
@@ -698,7 +715,7 @@ function render(mk){
     <div class="legend-item" style="margin-left:12px">🟢 &lt;10%</div>`;
 
   // promo name table
-  const pnMax=d.promoName[0].pct;
+  const pnMax=(d.promoName[0]||{pct:1}).pct||1;
   document.getElementById('promoname-tbody').innerHTML=d.promoName.map(p=>`
     <tr>
       <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.name}</td>
